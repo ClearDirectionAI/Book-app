@@ -1,0 +1,7 @@
+name = "book-app-api"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+kv_namespaces = [
+  { binding = "BOOKS_KV", id = "24b0b801b96a433abce16e4660faef67" }
+]
