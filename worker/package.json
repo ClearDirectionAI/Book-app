@@ -1,0 +1,9 @@
+{
+  "name": "book-app-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/",
+    "deploy": "wrangler deploy"
+  }
+}

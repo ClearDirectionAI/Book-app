@@ -1,0 +1,11 @@
+{
+  "name": "book-app-e2e-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test e2e/"
+  },
+  "dependencies": {
+    "playwright": "1.62.1"
+  }
+}

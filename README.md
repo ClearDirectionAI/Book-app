@@ -4,44 +4,70 @@ A small, phone-friendly list of audiobook candidates for two kids, tracked
 through a status flow: **suggested → age-checked → agreed → listened**,
 with `already-read` and `uncertain` bins alongside.
 
-No server, no build step, no accounts to log into. The data lives in
-[`data.json`](./data.json) in this repo; the app is three static files
-(`index.html`, `style.css`, `app.js`) served by GitHub Pages. Viewing the
-list needs nothing. Editing from a browser needs a one-time GitHub token
-(below). Editing by asking Claude just means editing `data.json` in a
-session with this repo open — see [`CLAUDE.md`](./CLAUDE.md).
+No server to run, no build step, no accounts to log into — viewing and
+editing both work from any device with zero setup. The frontend is three
+static files (`index.html`, `style.css`, `app.js`); the list itself lives
+in a Cloudflare Workers KV store behind a small Worker API (`worker/`).
+Editing by asking Claude just means having a session call that API
+directly — see [`CLAUDE.md`](./CLAUDE.md).
 
-## One-time setup
+## Live right now
 
-**1. Turn on GitHub Pages for this repo**
+**https://book-app.cleardirectionai-books.workers.dev**
+
+That's the frontend, hosted on Cloudflare Workers static assets — no login,
+for you or anyone else with the link. GitHub Pages (below) is a second,
+optional hosting path for the same three files.
+
+## Turning on GitHub Pages too (optional)
+
 Settings → Pages → Source: "Deploy from a branch" → Branch: `main`, folder
 `/ (root)` → Save. GitHub will publish the site at
 `https://cleardirectionai.github.io/book-app/` within a minute or two.
 
-**2. Create a token so the app can save changes**
-This lets the page commit to `data.json` on your behalf when you add,
-edit, or remove a book. It does not let anyone log in or see anything
-else on your account.
+## Redeploying
 
-- Go to https://github.com/settings/personal-access-tokens/new
-- Resource owner: `ClearDirectionAI`
-- Repository access: "Only select repositories" → `book-app`
-- Permissions → Repository permissions → **Contents: Read and write**
-  (leave everything else as "No access")
-- Generate, copy the token
-- Open the app → the ⚙ settings icon → paste the token → Save
+**Frontend** (after editing `index.html`/`style.css`/`app.js`):
 
-Do this once per device/browser you (or the other person editing the
-list) use. The token is stored only in that browser's local storage —
-never committed to the repo.
+```
+CLOUDFLARE_API_TOKEN=... ./deploy-frontend.sh
+```
+
+Read the comment at the top of that script before changing how it deploys
+— the naive `wrangler pages deploy .` command will publish your entire
+working directory, `.git` included, to the public internet.
+
+**Worker API** (after editing `worker/src/index.js`):
+
+```
+cd worker
+CLOUDFLARE_API_TOKEN=... npx wrangler deploy   # needs Workers Scripts + KV edit permission
+```
+
+`worker/wrangler.toml` points it at its existing KV namespace, so a
+redeploy doesn't lose data.
+
+## Running the tests
+
+All of it needs `CLOUDFLARE_API_TOKEN` in the environment (a real local
+`wrangler dev` is used, not a mock — it needs your account to resolve the
+KV binding even for purely local runs).
+
+```
+cd worker && npm test                     # Worker unit/integration tests (local, fast)
+node test/persistence.smoke.mjs           # hits the REAL production Worker; snapshots
+                                           # and restores its data automatically
+cd ../tests && npm install && npm test    # browser E2E tests (Playwright + local wrangler dev,
+                                           # no external network — first run needs `npm install`)
+```
 
 ## Notes on the setup
 
-- The repo (and so `data.json`) is public, because free GitHub Pages
-  requires that. The URL isn't listed anywhere search engines would find
-  it, but treat it like an unlisted shared document, not a private one.
-- Two people can edit; if you both save near the same moment, the second
-  save will say the list changed and reload the latest version rather
-  than overwriting — just redo that one edit.
-- There's no "sync" step: every save is a git commit, so `data.json`'s
-  history in this repo is also the list's edit history.
+- The repo is public, because free GitHub Pages requires that. `app.js`
+  contains the Worker's URL, including a long random path segment that is
+  the only thing standing between "anyone" and editing the list —
+  equivalent to an unlisted-link security model. Treat that URL like a
+  shared secret if you ever see it, but it's not something you need to
+  manage day to day.
+- Two people can edit at once; the last write wins (no conflict
+  detection), since a KV blob has no history the way a git commit does.
