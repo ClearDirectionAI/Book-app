@@ -33,7 +33,12 @@ function hideBanner() {
 
 // --- Data loading ---
 async function loadBooks() {
-  const res = await fetch(API_URL);
+  let res;
+  try {
+    res = await fetch(API_URL);
+  } catch (err) {
+    throw new Error('Could not load the list — check your connection and try refreshing.');
+  }
   if (!res.ok) {
     throw new Error(`Could not load the list (server said ${res.status}).`);
   }
@@ -42,11 +47,17 @@ async function loadBooks() {
 }
 
 async function saveBooks() {
-  const res = await fetch(API_URL, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ books }),
-  });
+  let res;
+  try {
+    res = await fetch(API_URL, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ books }),
+    });
+  } catch (err) {
+    showBanner('Save failed — could not reach the server. Check your connection and try again.', true);
+    throw err;
+  }
 
   if (!res.ok) {
     const body = await res.text();
@@ -62,7 +73,7 @@ function render() {
   const sorted = [...filtered].sort((a, b) => {
     const orderDiff = STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status);
     if (orderDiff !== 0) return orderDiff;
-    return a.title.localeCompare(b.title);
+    return (a.title || '').localeCompare(b.title || '');
   });
 
   listEl.innerHTML = '';
@@ -89,7 +100,7 @@ function render() {
       ${ratingText ? `<div class="book-meta"></div>` : ''}
       ${book.note ? `<div class="book-note"></div>` : ''}
     `;
-    card.querySelector('.book-title').textContent = book.title;
+    card.querySelector('.book-title').textContent = book.title || '(untitled)';
     card.querySelector('.book-author').textContent = book.author || '';
     card.querySelector('.status-pill').textContent = STATUS_LABELS[book.status] || book.status;
     if (ratingText) card.querySelector('.book-meta').textContent = ratingText;
@@ -135,6 +146,12 @@ el('addBtn').addEventListener('click', openAddDialog);
 el('cancelBookBtn').addEventListener('click', () => bookDialog.close());
 
 bookForm.addEventListener('submit', async (e) => {
+  // A <dialog method="dialog"> form closes itself as soon as the submit
+  // event finishes dispatching, without waiting for this async handler —
+  // so without this, the dialog closes instantly regardless of validation
+  // or whether the save below actually succeeds.
+  e.preventDefault();
+
   const now = new Date().toISOString();
   const title = el('fieldTitle').value.trim();
   if (!title) return;
@@ -151,24 +168,26 @@ bookForm.addEventListener('submit', async (e) => {
     updatedAt: now,
   };
 
+  const prevBooks = books;
+  if (editingId) {
+    books = books.map((b) => (b.id === editingId ? { ...b, ...fields } : b));
+  } else {
+    let id = slugify(title);
+    const existingIds = new Set(books.map((b) => b.id));
+    if (existingIds.has(id)) id = `${id}-${Date.now().toString(36)}`;
+    books = [...books, { id, ...fields, addedAt: now }];
+  }
+
   const saveBtn = el('saveBookBtn');
   saveBtn.disabled = true;
   try {
-    if (editingId) {
-      const idx = books.findIndex((b) => b.id === editingId);
-      if (idx !== -1) books[idx] = { ...books[idx], ...fields };
-      await saveBooks();
-    } else {
-      let id = slugify(title);
-      const existingIds = new Set(books.map((b) => b.id));
-      if (existingIds.has(id)) id = `${id}-${Date.now().toString(36)}`;
-      books.push({ id, ...fields, addedAt: now });
-      await saveBooks();
-    }
+    await saveBooks();
+    bookDialog.close();
     render();
   } catch (err) {
-    // banner already shown by saveBooks; keep dialog open so nothing is lost
-    return;
+    // banner already shown by saveBooks; revert the optimistic change and
+    // keep the dialog open so nothing the user typed is lost
+    books = prevBooks;
   } finally {
     saveBtn.disabled = false;
   }
@@ -178,7 +197,7 @@ el('deleteBookBtn').addEventListener('click', async () => {
   if (!editingId) return;
   const book = books.find((b) => b.id === editingId);
   if (!book) return;
-  if (!confirm(`Remove "${book.title}" from the list?`)) return;
+  if (!confirm(`Remove "${book.title || '(untitled)'}" from the list?`)) return;
 
   const prevBooks = books;
   books = books.filter((b) => b.id !== editingId);

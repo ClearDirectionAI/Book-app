@@ -6,30 +6,60 @@ with `already-read` and `uncertain` bins alongside.
 
 No server to run, no build step, no accounts to log into — viewing and
 editing both work from any device with zero setup. The frontend is three
-static files (`index.html`, `style.css`, `app.js`) served by GitHub Pages;
-the list itself lives in a Cloudflare Workers KV store behind a small
-Worker API (`worker/`). Editing by asking Claude just means having a
-session call that API directly — see [`CLAUDE.md`](./CLAUDE.md).
+static files (`index.html`, `style.css`, `app.js`); the list itself lives
+in a Cloudflare Workers KV store behind a small Worker API (`worker/`).
+Editing by asking Claude just means having a session call that API
+directly — see [`CLAUDE.md`](./CLAUDE.md).
 
-## One-time setup
+## Live right now
 
-**1. Turn on GitHub Pages for this repo**
+**https://book-app.cleardirectionai-books.workers.dev**
+
+That's the frontend, hosted on Cloudflare Workers static assets — no login,
+for you or anyone else with the link. GitHub Pages (below) is a second,
+optional hosting path for the same three files.
+
+## Turning on GitHub Pages too (optional)
+
 Settings → Pages → Source: "Deploy from a branch" → Branch: `main`, folder
 `/ (root)` → Save. GitHub will publish the site at
 `https://cleardirectionai.github.io/book-app/` within a minute or two.
 
-That's it — no tokens, no accounts. The Worker API is already deployed and
-its URL is baked into `app.js`.
+## Redeploying
 
-## If the Worker ever needs redeploying
+**Frontend** (after editing `index.html`/`style.css`/`app.js`):
+
+```
+CLOUDFLARE_API_TOKEN=... ./deploy-frontend.sh
+```
+
+Read the comment at the top of that script before changing how it deploys
+— the naive `wrangler pages deploy .` command will publish your entire
+working directory, `.git` included, to the public internet.
+
+**Worker API** (after editing `worker/src/index.js`):
 
 ```
 cd worker
-npx wrangler deploy   # needs CLOUDFLARE_API_TOKEN with Workers Scripts + KV edit permission
+CLOUDFLARE_API_TOKEN=... npx wrangler deploy   # needs Workers Scripts + KV edit permission
 ```
 
 `worker/wrangler.toml` points it at its existing KV namespace, so a
 redeploy doesn't lose data.
+
+## Running the tests
+
+All of it needs `CLOUDFLARE_API_TOKEN` in the environment (a real local
+`wrangler dev` is used, not a mock — it needs your account to resolve the
+KV binding even for purely local runs).
+
+```
+cd worker && npm test                     # Worker unit/integration tests (local, fast)
+node test/persistence.smoke.mjs           # hits the REAL production Worker; snapshots
+                                           # and restores its data automatically
+cd ../tests && npm install && npm test    # browser E2E tests (Playwright + local wrangler dev,
+                                           # no external network — first run needs `npm install`)
+```
 
 ## Notes on the setup
 
