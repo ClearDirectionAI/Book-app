@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>Audiobook List</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <h1>Audiobooks</h1>
+    <div class="topbar-actions">
+      <button id="refreshBtn" class="icon-btn" title="Refresh" aria-label="Refresh">⟳</button>
+      <button id="settingsBtn" class="icon-btn" title="Settings" aria-label="Settings">⚙</button>
+    </div>
+  </header>
+
+  <div id="statusBanner" class="status-banner" hidden></div>
+
+  <nav id="filterBar" class="filter-bar" aria-label="Filter by status">
+    <button class="chip active" data-filter="all">All</button>
+    <button class="chip" data-filter="suggested">Suggested</button>
+    <button class="chip" data-filter="age-checked">Age-checked</button>
+    <button class="chip" data-filter="agreed">Agreed</button>
+    <button class="chip" data-filter="listened">Listened</button>
+    <button class="chip" data-filter="already-read">Already read</button>
+    <button class="chip" data-filter="uncertain">Uncertain</button>
+  </nav>
+
+  <main id="list" class="list" aria-live="polite"></main>
+
+  <p id="emptyState" class="empty-state" hidden>No books here yet.</p>
+
+  <button id="addBtn" class="fab" title="Add a book" aria-label="Add a book">+</button>
+
+  <!-- Add / edit book dialog -->
+  <dialog id="bookDialog">
+    <form id="bookForm" method="dialog">
+      <h2 id="bookDialogTitle">Add a book</h2>
+      <input type="hidden" id="bookId" />
+
+      <label>Title
+        <input type="text" id="fieldTitle" required autocomplete="off" />
+      </label>
+
+      <label>Author
+        <input type="text" id="fieldAuthor" autocomplete="off" />
+      </label>
+
+      <label>Status
+        <select id="fieldStatus">
+          <option value="suggested">Suggested</option>
+          <option value="age-checked">Age-checked</option>
+          <option value="agreed">Agreed</option>
+          <option value="listened">Listened</option>
+          <option value="already-read">Already read</option>
+          <option value="uncertain">Uncertain</option>
+        </select>
+      </label>
+
+      <div class="field-row">
+        <label>Age rating
+          <input type="text" id="fieldAgeRating" placeholder="e.g. 9+" autocomplete="off" />
+        </label>
+        <label>Rating source
+          <input type="text" id="fieldAgeSource" placeholder="e.g. Common Sense Media" autocomplete="off" />
+        </label>
+      </div>
+
+      <label>Note
+        <textarea id="fieldNote" rows="3" placeholder="Tone, caveats, why it's on the list..."></textarea>
+      </label>
+
+      <div class="dialog-actions">
+        <button type="button" id="deleteBookBtn" class="btn danger" hidden>Remove</button>
+        <span class="spacer"></span>
+        <button type="button" id="cancelBookBtn" class="btn">Cancel</button>
+        <button type="submit" id="saveBookBtn" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Settings dialog -->
+  <dialog id="settingsDialog">
+    <form id="settingsForm" method="dialog">
+      <h2>Settings</h2>
+      <p class="hint">
+        To make changes from this device, paste a GitHub personal access
+        token scoped to <code>ClearDirectionAI/book-app</code> with
+        Contents read/write permission. It's stored only in this browser.
+        Viewing the list doesn't need one.
+      </p>
+      <label>GitHub token
+        <input type="password" id="fieldToken" autocomplete="off" placeholder="github_pat_..." />
+      </label>
+      <div class="dialog-actions">
+        <button type="button" id="clearTokenBtn" class="btn danger">Clear token</button>
+        <span class="spacer"></span>
+        <button type="button" id="cancelSettingsBtn" class="btn">Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
