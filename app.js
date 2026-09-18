@@ -1,11 +1,9 @@
-// Family Audiobook List — no build step, talks to GitHub's Contents API directly.
-
-const OWNER = 'ClearDirectionAI';
-const REPO = 'book-app';
-const BRANCH = 'main';
-const FILE_PATH = 'data.json';
-const API_URL = `https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE_PATH}`;
-const TOKEN_KEY = 'bookapp_gh_token';
+// Family Audiobook List — no build step, talks to the storage Worker directly.
+//
+// The Worker is public and unauthenticated: there is nothing to log into and
+// nothing to set up on a new device. See worker/README.md for what that means
+// and how the URL below is produced.
+const API_URL = 'https://book-app-storage.REPLACE-ME.workers.dev/api/REPLACE_WITH_32_HEX_PATH/books';
 
 const STATUS_LABELS = {
   'suggested': 'Suggested',
@@ -18,7 +16,7 @@ const STATUS_LABELS = {
 const STATUS_ORDER = ['suggested', 'age-checked', 'agreed', 'listened', 'uncertain', 'already-read'];
 
 let books = [];
-let currentSha = null;
+let currentRevision = null;
 let activeFilter = 'all';
 let editingId = null;
 
@@ -26,15 +24,6 @@ const el = (id) => document.getElementById(id);
 const listEl = el('list');
 const emptyStateEl = el('emptyState');
 const statusBanner = el('statusBanner');
-
-function getToken() {
-  return localStorage.getItem(TOKEN_KEY) || '';
-}
-
-function setToken(token) {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
-}
 
 function showBanner(message, isError = false) {
   statusBanner.textContent = message;
@@ -46,60 +35,27 @@ function hideBanner() {
   statusBanner.hidden = true;
 }
 
-// --- Unicode-safe base64 helpers (GitHub's Contents API is base64-in/out) ---
-function utf8ToBase64(str) {
-  const bytes = new TextEncoder().encode(str);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary);
-}
-function base64ToUtf8(b64) {
-  const binary = atob(b64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return new TextDecoder().decode(bytes);
-}
-
 // --- Data loading ---
 async function loadBooks() {
-  const headers = { Accept: 'application/vnd.github+json' };
-  const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
-
-  const res = await fetch(`${API_URL}?ref=${BRANCH}`, { headers });
+  const res = await fetch(API_URL, { cache: 'no-store' });
   if (!res.ok) {
-    throw new Error(`Could not load the list (GitHub said ${res.status}).`);
+    throw new Error(`Could not load the list (the server said ${res.status}).`);
   }
   const payload = await res.json();
-  currentSha = payload.sha;
-  const parsed = JSON.parse(base64ToUtf8(payload.content));
-  books = Array.isArray(parsed.books) ? parsed.books : [];
+  currentRevision = payload.revision;
+  books = Array.isArray(payload.books) ? payload.books : [];
 }
 
-async function saveBooks(commitMessage) {
-  const token = getToken();
-  if (!token) {
-    showBanner('Add a GitHub token in Settings to make changes on this device.', true);
-    throw new Error('no token');
-  }
-
-  const content = utf8ToBase64(JSON.stringify({ books }, null, 2) + '\n');
+async function saveBooks() {
   const res = await fetch(API_URL, {
     method: 'PUT',
-    headers: {
-      Accept: 'application/vnd.github+json',
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      message: commitMessage,
-      content,
-      sha: currentSha,
-      branch: BRANCH,
-    }),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ revision: currentRevision, books }),
   });
 
-  if (res.status === 409 || res.status === 422) {
+  // Someone else saved since we loaded — take their version rather than
+  // overwrite it, and let the editor redo just their change.
+  if (res.status === 409) {
     showBanner('The list changed elsewhere — reloading the latest version. Please redo your change.', true);
     await loadBooks();
     render();
@@ -107,11 +63,11 @@ async function saveBooks(commitMessage) {
   }
   if (!res.ok) {
     const body = await res.text();
-    showBanner(`Save failed (GitHub said ${res.status}). ${body.slice(0, 140)}`, true);
+    showBanner(`Save failed (the server said ${res.status}). ${body.slice(0, 140)}`, true);
     throw new Error('save failed');
   }
   const payload = await res.json();
-  currentSha = payload.content.sha;
+  currentRevision = payload.revision;
   hideBanner();
 }
 
@@ -216,13 +172,13 @@ bookForm.addEventListener('submit', async (e) => {
     if (editingId) {
       const idx = books.findIndex((b) => b.id === editingId);
       if (idx !== -1) books[idx] = { ...books[idx], ...fields };
-      await saveBooks(`Update "${title}"`);
+      await saveBooks();
     } else {
       let id = slugify(title);
       const existingIds = new Set(books.map((b) => b.id));
       if (existingIds.has(id)) id = `${id}-${Date.now().toString(36)}`;
       books.push({ id, ...fields, addedAt: now });
-      await saveBooks(`Add "${title}"`);
+      await saveBooks();
     }
     render();
   } catch (err) {
@@ -242,7 +198,7 @@ el('deleteBookBtn').addEventListener('click', async () => {
   const prevBooks = books;
   books = books.filter((b) => b.id !== editingId);
   try {
-    await saveBooks(`Remove "${book.title}"`);
+    await saveBooks();
     bookDialog.close();
     render();
   } catch (err) {
@@ -260,26 +216,15 @@ document.getElementById('filterBar').addEventListener('click', (e) => {
   render();
 });
 
-// --- Settings dialog ---
-const settingsDialog = el('settingsDialog');
-el('settingsBtn').addEventListener('click', () => {
-  el('fieldToken').value = getToken();
-  settingsDialog.showModal();
-});
-el('cancelSettingsBtn').addEventListener('click', () => settingsDialog.close());
-el('clearTokenBtn').addEventListener('click', () => {
-  setToken('');
-  el('fieldToken').value = '';
-});
-el('settingsForm').addEventListener('submit', () => {
-  setToken(el('fieldToken').value.trim());
-});
-
 // --- Refresh ---
 el('refreshBtn').addEventListener('click', () => init());
 
 // --- Init ---
 async function init() {
+  if (API_URL.includes('REPLACE')) {
+    showBanner('This build has no storage Worker yet — see worker/README.md.', true);
+    return;
+  }
   try {
     hideBanner();
     await loadBooks();

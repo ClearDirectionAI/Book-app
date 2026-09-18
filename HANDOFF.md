@@ -1,71 +1,36 @@
-# Handoff: move storage to Cloudflare Workers + KV
+# Handoff: deploy the storage Worker
 
-This file is a task brief for whichever Claude session picks this up next.
-Delete this file once the task below is done and committed.
+Delete this file once the step below is done.
 
-## Context
+The migration from the GitHub Contents API to Cloudflare Workers + KV is
+written and committed: the Worker is in `worker/`, `app.js` talks to it,
+and the GitHub token UI is gone. What's missing is the deploy itself —
+the session that wrote this had no Cloudflare access (no Cloudflare MCP
+tools registered, no `wrangler`, no account credentials), so it could not
+create the KV namespace or push the Worker.
 
-This repo is a family audiobook tracker: a static page (`index.html`,
-`style.css`, `app.js`) plus a `data.json` file holding the list. See
-`CLAUDE.md` for the data schema and the app's purpose/non-goals, and
-`README.md` for current setup instructions — both will need updating as
-part of this task.
+## What's left
 
-**Current state:** the app reads/writes `data.json` via the GitHub
-Contents API, gated by a personal access token the user pastes into a
-Settings dialog once per device (stored in localStorage).
+Follow `worker/README.md`, which has the exact commands. In short:
 
-## The task
+1. `npx wrangler login` against the family Cloudflare account (free tier
+   is plenty).
+2. Generate the 32-hex path segment and put it in `worker/wrangler.toml`.
+3. `npx wrangler kv namespace create BOOKS`, put the id in
+   `worker/wrangler.toml`.
+4. `npx wrangler deploy`.
+5. Replace the `REPLACE-ME` / `REPLACE_WITH_32_HEX_PATH` placeholders in
+   `API_URL` at the top of `app.js` with the deployed URL, then commit and
+   push to `main`.
+6. Seed KV with the current list (`curl -X PUT ... @data.json`).
+7. Check the Pages site loads the list and that adding a book from a phone
+   works with no setup, then delete this file.
 
-Replace that backend with a Cloudflare Worker + KV store, so there are
-**zero auth steps ever**, for viewing or editing, from any device.
+Until step 5 lands, `app.js` shows a banner saying it has no Worker yet
+rather than silently failing.
 
-1. Use the Cloudflare MCP tools (the `cloudflare/skills` plugin — its MCP
-   servers should register at session start; complete the OAuth sign-in
-   if prompted on first Cloudflare tool use) to create a Workers KV
-   namespace and deploy a Worker that:
-   - Stores the book list as one JSON blob in KV.
-   - Exposes a fully public, unauthenticated HTTP API: `GET` to read the
-     list, `POST`/`PUT` to replace it.
-   - Sets `Access-Control-Allow-Origin: *` on every response (the
-     frontend is on GitHub Pages, a different origin).
-   - Uses a long random, unguessable path segment (e.g.
-     `/api/<32-hex-chars>/books`) instead of a plain `/api/books` path —
-     this is the only protection against randoms editing the list,
-     equivalent to an unlisted-link security model. Never surface this
-     URL to the user as something they manage; it's baked into the app.
-
-2. Update `app.js` to call that Worker URL instead of `api.github.com`,
-   and **delete the Settings dialog / token UI entirely** from
-   `index.html` and `app.js` — no longer needed.
-
-3. Update `README.md` to remove the "create a token" setup step, and
-   update `CLAUDE.md` so future Claude sessions know to edit the list by
-   calling the Worker's API directly (curl/HTTP), not by committing
-   `data.json` (KV becomes the source of truth; `data.json` in the repo
-   can go, or stay as a stale reference — keep it comprehensible either
-   way).
-
-4. Delete this file (`HANDOFF.md`) once done.
-
-## Data schema (unchanged)
-
-```json
-{ "books": [
-  { "id": "slug", "title": "", "author": "", "status": "suggested|age-checked|agreed|listened|already-read|uncertain",
-    "ageRating": { "rating": "", "source": "" }, "note": "", "addedAt": "ISO", "updatedAt": "ISO" }
-]}
-```
-
-Status flow: suggested → age-checked → agreed → listened, plus
-`already-read` and `uncertain` as bins (not steps).
-
-## Constraints
+## Constraints (unchanged)
 
 Free hosting only, works well on a phone, small enough to stay
 comprehensible — this is a personal project for two kids' audiobook
-picks, not a product. No recommendations/ratings/library-integration
-features — just the record.
-
-Commit and push the app changes to `main` when done, and report the
-final Worker URL and Pages URL back to the user.
+picks, not a product.

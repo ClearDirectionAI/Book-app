@@ -1,0 +1,13 @@
+name = "book-app-storage"
+main = "src/index.js"
+compatibility_date = "2026-09-18"
+
+# Replace with the 32-hex path segment generated at deploy time (see README.md
+# in this directory). It must match the one baked into ../app.js.
+[vars]
+API_PATH = "REPLACE_WITH_32_HEX_PATH"
+
+# Replace `id` with the id printed by `wrangler kv namespace create BOOKS`.
+[[kv_namespaces]]
+binding = "BOOKS"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
